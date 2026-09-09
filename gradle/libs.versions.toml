@@ -1,0 +1,41 @@
+[versions]
+kotlin = "2.4.10"
+minestom = "2026.08.28-26.2"
+coroutines = "1.10.2"
+configurate = "4.2.0"
+# Keep every maven-resolver-* artifact on ONE line. 2.0.x exists but is alpha,
+# and mixing 1.9.x with 2.0.x fails at runtime, not at resolution time.
+resolver = "1.9.27"
+maven = "3.9.16"
+guava = "33.4.8-jre"
+junit = "5.12.2"
+log4j = "2.26.0"
+tca = "1.3.0"
+adventure = "4.23.0"
+shadow = "9.6.1"
+
+[libraries]
+minestom = { module = "net.minestom:minestom", version.ref = "minestom" }
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
+configurate-kotlin = { module = "org.spongepowered:configurate-extra-kotlin", version.ref = "configurate" }
+resolver-supplier = { module = "org.apache.maven.resolver:maven-resolver-supplier", version.ref = "resolver" }
+resolver-connector = { module = "org.apache.maven.resolver:maven-resolver-connector-basic", version.ref = "resolver" }
+resolver-transport = { module = "org.apache.maven.resolver:maven-resolver-transport-http", version.ref = "resolver" }
+maven-resolver-provider = { module = "org.apache.maven:maven-resolver-provider", version.ref = "maven" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
+log4j-slf4j = { module = "org.apache.logging.log4j:log4j-slf4j2-impl", version.ref = "log4j" }
+terminalconsoleappender = { module = "net.minecrell:terminalconsoleappender", version.ref = "tca" }
+adventure-logger = { module = "net.kyori:adventure-text-logger-slf4j", version.ref = "adventure" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[bundles]
+resolver = ["resolver-supplier", "resolver-connector", "resolver-transport", "maven-resolver-provider"]
+log4j = ["log4j-core", "log4j-slf4j", "terminalconsoleappender"]
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
