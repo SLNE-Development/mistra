@@ -2,6 +2,7 @@ package dev.slne.mistra.server.descriptor
 
 import dev.slne.mistra.api.plugin.DependencyPhase
 import dev.slne.mistra.api.plugin.LoadOrder
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -14,6 +15,25 @@ import kotlin.test.assertTrue
 
 class DescriptorLoaderTest {
 
+    // DescriptorLoader.load() does not close the JarFile it's handed -- every real caller
+    // (JarFile(path).use { ... }, or a classloader that keeps it open for its own lifetime)
+    // owns and closes its own handle. jarWith() opens a JarFile per call and hands it off
+    // uninspected, so the test fixture -- not the loader -- is responsible for closing them,
+    // otherwise Windows keeps the underlying file locked and @TempDir cleanup fails afterward.
+    private val openJars = mutableListOf<JarFile>()
+
+    @AfterEach
+    fun closeJars() {
+        openJars.forEach { jar ->
+            try {
+                jar.close()
+            } catch (_: Exception) {
+                // best-effort cleanup; a close failure here must not fail the test
+            }
+        }
+        openJars.clear()
+    }
+
     /** Writes a jar containing only the given descriptor text. */
     private fun jarWith(dir: Path, yaml: String?): JarFile {
         val path = dir.resolve("plugin-${System.nanoTime()}.jar")
@@ -24,7 +44,7 @@ class DescriptorLoaderTest {
                 out.closeEntry()
             }
         }
-        return JarFile(path.toFile())
+        return JarFile(path.toFile()).also { openJars += it }
     }
 
     @Test

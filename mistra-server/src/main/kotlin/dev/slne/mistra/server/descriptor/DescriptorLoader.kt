@@ -10,7 +10,7 @@ object DescriptorLoader {
 
     const val DESCRIPTOR_NAME = "mistra-plugin.yml"
 
-    fun load(jar: JarFile, source: Path): PluginMeta = jar.use {
+    fun load(jar: JarFile, source: Path): PluginMeta {
         val entry = jar.getJarEntry(DESCRIPTOR_NAME)
             ?: throw InvalidDescriptorException("$source contains no $DESCRIPTOR_NAME")
 
@@ -31,6 +31,6 @@ object DescriptorLoader {
         } ?: throw InvalidDescriptorException("$DESCRIPTOR_NAME in $source is empty")
 
         descriptor.validate()
-        descriptor
+        return descriptor
     }
 }
