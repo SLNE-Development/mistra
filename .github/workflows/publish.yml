@@ -1,0 +1,98 @@
+name: Publish
+
+on:
+  push:
+    branches:
+      - version/*
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SLNE_RELEASES_REPO_USERNAME: ${{ secrets.SLNE_RELEASES_REPO_USERNAME }}
+  SLNE_RELEASES_REPO_PASSWORD: ${{ secrets.SLNE_RELEASES_REPO_PASSWORD }}
+
+jobs:
+  publish:
+    name: Build, publish and release
+    runs-on: self-hosted
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: "graalvm"
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      # Deliberately BEFORE publishing. The org's shared workflow
+      # (surf-workflows/build-publish-release-gradle.yml) publishes without ever
+      # running a test task; owning this file locally is what buys us this step.
+      # See ADR-0015.
+      - name: Build, test and validate ABI
+        run: ./gradlew build --no-scan --stacktrace
+
+      - name: Build the server fat jar
+        run: ./gradlew :mistra-server:shadowJar --no-scan --stacktrace
+
+      - name: Publish Maven artifacts
+        run: ./gradlew publish --no-scan --stacktrace
+
+      - name: Read project version
+        shell: bash
+        run: |
+          VERSION=$(./gradlew properties --quiet --no-scan | awk '/^version:/ { print $2; exit }')
+
+          if [ -z "$VERSION" ] || [ "$VERSION" = "unspecified" ]; then
+            echo "Could not determine project version from Gradle properties." >&2
+            exit 1
+          fi
+
+          # The root build already appends -SNAPSHOT when snapshot=true, so the
+          # printed version is the real one - no reconstruction needed.
+          if [[ "$VERSION" == *SNAPSHOT* ]]; then
+            echo "PRERELEASE=true" >> "$GITHUB_ENV"
+            echo "MAKE_LATEST=false" >> "$GITHUB_ENV"
+          else
+            echo "PRERELEASE=false" >> "$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
+          fi
+
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Verify the fat jar exists
+        shell: bash
+        run: |
+          JAR=mistra-server/build/libs/mistra.jar
+
+          if [ ! -f "$JAR" ]; then
+            echo "Expected the shaded server jar at $JAR but it is missing." >&2
+            ls -la mistra-server/build/libs/ || true
+            exit 1
+          fi
+
+          echo "Release asset: $JAR ($(du -h "$JAR" | cut -f1))"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Release ${{ env.VERSION }}
+          draft: false
+          prerelease: ${{ env.PRERELEASE }}
+          make_latest: ${{ env.MAKE_LATEST }}
+          files: mistra-server/build/libs/mistra.jar
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
