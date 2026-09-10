@@ -1,0 +1,225 @@
+package dev.slne.mistra.server
+
+import dev.slne.mistra.api.coroutine.MistraDispatchers
+import dev.slne.mistra.api.plugin.BootstrapContext
+import dev.slne.mistra.api.plugin.DependencyPhase
+import dev.slne.mistra.api.plugin.MistraBootstrap
+import dev.slne.mistra.api.plugin.MistraPlugin
+import dev.slne.mistra.api.plugin.PluginContext
+import dev.slne.mistra.api.plugin.PluginMeta
+import dev.slne.mistra.api.plugin.ServerConfigView
+import dev.slne.mistra.api.event.PluginEventRegistry
+import dev.slne.mistra.server.classloader.MistraClassLoaderStorage
+import dev.slne.mistra.server.config.ServerConfig
+import dev.slne.mistra.server.discovery.PluginDiscovery
+import dev.slne.mistra.server.discovery.PluginProvider
+import dev.slne.mistra.server.discovery.PluginState
+import dev.slne.mistra.server.event.PluginEventRegistryImpl
+import dev.slne.mistra.server.lifecycle.PhaseEngine
+import dev.slne.mistra.server.lifecycle.PluginRegistry
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeoutOrNull
+import net.kyori.adventure.text.logger.slf4j.ComponentLogger
+import net.minestom.server.Auth
+import net.minestom.server.MinecraftServer
+import org.slf4j.LoggerFactory
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
+import kotlin.io.path.createDirectories
+
+class MistraServer(private val config: ServerConfig) {
+
+    private val logger = LoggerFactory.getLogger(MistraServer::class.java)
+
+    /** Parent of every plugin scope, so shutdown always cancels them. ADR-0009. */
+    private val rootJob = SupervisorJob()
+
+    private val storage = MistraClassLoaderStorage()
+    private lateinit var registry: PluginRegistry
+    private lateinit var engine: PhaseEngine
+    private lateinit var minecraftServer: MinecraftServer
+    private val stopping = AtomicBoolean(false)
+
+    suspend fun boot() {
+        val providers = PluginDiscovery(
+            pluginsDirectory = config.pluginsDirectory,
+            dataRoot = config.pluginsDirectory,
+            parent = javaClass.classLoader,
+        ).discover()
+
+        registry = PluginRegistry(providers)
+        engine = PhaseEngine(registry, ::teardown)
+
+        dropUnresolvable(DependencyPhase.BOOTSTRAP)
+        refreshGroups(DependencyPhase.BOOTSTRAP)
+        runBootstrapPhase()
+
+        // === MinecraftServer.init(auth) === ADR-0006
+        minecraftServer = MinecraftServer.init(buildAuth())
+
+        dropUnresolvable(DependencyPhase.PLUGIN)
+        refreshGroups(DependencyPhase.PLUGIN)
+        constructPlugins()
+
+        engine.runPhase("onInit") { provider ->
+            provider.enteredStartHook = true
+            provider.plugin?.onInit()
+            provider.state = PluginState.INITIALISED
+        }
+
+        // === server.start(host, port) === ADR-0006
+        minecraftServer.start(config.host, config.port)
+
+        engine.runPhase("onStart") { provider ->
+            provider.plugin?.onStart()
+            provider.state = PluginState.STARTED
+        }
+
+        logger.info(
+            "Enabled {}/{} plugins. Listening on {}:{}",
+            registry.active.size, registry.all.size, config.host, config.port,
+        )
+    }
+
+    suspend fun shutdown() {
+        if (!stopping.compareAndSet(false, true)) return
+        logger.info("Shutting down")
+
+        // onStop runs BEFORE stopCleanly() so the scheduler backing the tick
+        // dispatchers is still alive. ADR-0006.
+        val failures = engine.runPhase("onStop", reversed = true, continueOnFailure = true) { provider ->
+            if (provider.enteredStartHook) provider.plugin?.onStop()
+            provider.state = PluginState.STOPPED
+        }
+
+        registry.all.forEach { teardown(it) }
+
+        if (failures.isNotEmpty()) {
+            logger.warn("Shutdown completed with {} error(s)", failures.size)
+        }
+
+        MinecraftServer.stopCleanly()
+    }
+
+    /** ADR-0008's teardown table: release exactly what this plugin actually holds. */
+    internal suspend fun teardown(provider: PluginProvider) {
+        provider.job?.let { job ->
+            job.cancel()
+            withTimeoutOrNull(SCOPE_JOIN_TIMEOUT_MS) { job.join() }
+                ?: logger.warn("Coroutines of {} did not finish within {}ms", provider.meta.name, SCOPE_JOIN_TIMEOUT_MS)
+        }
+        provider.job = null
+
+        provider.events?.let { events ->
+            runCatching { events.detach(MinecraftServer.getGlobalEventHandler()) }
+                .onFailure { logger.debug("Could not detach event node for {}", provider.meta.name, it) }
+        }
+        provider.events = null
+
+        provider.classLoader?.let { loader ->
+            storage.unregister(loader)
+            runCatching { loader.close() }
+                .onFailure { logger.warn("Could not close classloader for {}", provider.meta.name, it) }
+        }
+    }
+
+    private fun dropUnresolvable(phase: DependencyPhase) {
+        val graph = registry.visibilityGraph(phase)
+        registry.active.forEach { provider ->
+            val missing = graph.missingRequired(provider.meta)
+            if (missing.isNotEmpty()) {
+                logger.error(
+                    "Could not load '{}': missing required {} dependencies {}",
+                    provider.meta.name, phase.name.lowercase(), missing,
+                )
+                registry.disable(provider, "missing required dependencies $missing")
+            }
+        }
+    }
+
+    private fun refreshGroups(phase: DependencyPhase) {
+        val graph = registry.visibilityGraph(phase)
+        registry.active.forEach { it.classLoader?.refreshGroup(storage, graph) }
+    }
+
+    private suspend fun runBootstrapPhase() {
+        engine.runPhase("bootstrap", phase = DependencyPhase.BOOTSTRAP) { provider ->
+            val className = provider.meta.bootstrapperClass ?: return@runPhase
+            val loader = provider.classLoader ?: return@runPhase
+
+            val instance = loader.loadClass(className)
+                .getDeclaredConstructor()
+                .apply { isAccessible = true }
+                .newInstance() as MistraBootstrap
+
+            provider.bootstrap = instance
+            instance.bootstrap(bootstrapContext(provider))
+            provider.state = PluginState.BOOTSTRAPPED
+        }
+    }
+
+    private suspend fun constructPlugins() {
+        engine.runPhase("construct") { provider ->
+            val loader = provider.classLoader ?: return@runPhase
+
+            val instance = provider.bootstrap?.createPlugin(bootstrapContext(provider))
+                ?: loader.loadClass(provider.meta.mainClass)
+                    .getDeclaredConstructor()
+                    .apply { isAccessible = true }
+                    .newInstance() as MistraPlugin
+
+            val events = PluginEventRegistryImpl(provider.meta.name)
+            events.attach(MinecraftServer.getGlobalEventHandler())
+
+            val job = SupervisorJob(rootJob)
+            provider.events = events
+            provider.job = job
+            provider.plugin = instance
+            instance.initContext(pluginContext(provider, events, job))
+            provider.state = PluginState.CONSTRUCTED
+        }
+    }
+
+    private fun bootstrapContext(provider: PluginProvider) = object : BootstrapContext {
+        override val meta: PluginMeta = provider.meta
+        override val dataDirectory: Path = provider.dataDirectory
+        override val logger: ComponentLogger = loggerFor(provider.meta)
+        override val serverConfig: ServerConfigView = config
+    }
+
+    private fun pluginContext(
+        provider: PluginProvider,
+        registryImpl: PluginEventRegistryImpl,
+        job: kotlinx.coroutines.CompletableJob,
+    ) = object : PluginContext {
+        override val meta: PluginMeta = provider.meta
+        override val dataDirectory: Path = provider.dataDirectory
+        override val logger: ComponentLogger = loggerFor(provider.meta)
+        override val events: PluginEventRegistry = registryImpl
+        override val coroutineContext: CoroutineContext =
+            job +
+                MistraDispatchers.Tick +
+                CoroutineName(provider.meta.name) +
+                CoroutineExceptionHandler { _, t ->
+                    loggerFor(provider.meta).error("Unhandled coroutine exception", t)
+                }
+    }
+
+    private fun loggerFor(meta: PluginMeta): ComponentLogger =
+        ComponentLogger.logger(meta.loggerPrefix ?: meta.name)
+
+    private fun buildAuth(): Auth = when (config.auth.mode) {
+        "online" -> Auth.Online()
+        "velocity" -> Auth.Velocity(config.auth.secret)
+        "bungee" -> Auth.Bungee()
+        else -> Auth.Offline()
+    }
+
+    private companion object {
+        const val SCOPE_JOIN_TIMEOUT_MS = 5_000L
+    }
+}
