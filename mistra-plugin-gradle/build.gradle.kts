@@ -12,6 +12,11 @@ dependencies {
     testImplementation(gradleTestKit())
     testImplementation(kotlin("test"))
     testRuntimeOnly(libs.junit.launcher)
+
+    // TEST ONLY. The Gradle plugin must never depend on the server or the API in
+    // `main` — see ADR-0016. This is here so DescriptorParityTest can parse the
+    // generated file with the *real* loader rather than a reimplementation.
+    testImplementation(projects.mistraServer)
 }
 
 gradlePlugin {
