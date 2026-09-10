@@ -6,6 +6,14 @@ on:
     branches:
       - main
 
+# self-hosted runners are a fixed pool, so a superseded run is wasted capacity.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Build and check
@@ -14,8 +22,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
       - name: Set up JDK
         uses: actions/setup-java@v5
