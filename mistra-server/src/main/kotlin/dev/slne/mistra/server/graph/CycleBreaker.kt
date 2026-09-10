@@ -58,7 +58,7 @@ class CycleBreaker(
         for (cycle in cycles) {
             val edges = cycle.indices.map { i -> cycle[i] to cycle[(i + 1) % cycle.size] }
                 .filter { graph.hasEdgeConnecting(it.first, it.second) }
-            if (edges.isEmpty()) continue
+            if (edges.size < cycle.size) continue // already broken by an earlier removal
 
             val victim = edges
                 .sortedWith(

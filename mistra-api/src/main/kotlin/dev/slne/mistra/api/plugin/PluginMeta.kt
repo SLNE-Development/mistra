@@ -3,7 +3,11 @@ package dev.slne.mistra.api.plugin
 /** Which lifecycle phase a dependency block applies to. See ADR-0003, ADR-0007. */
 enum class DependencyPhase { BOOTSTRAP, PLUGIN }
 
-/** Whether the *dependency* loads before or after the declaring plugin. */
+/**
+ * Whether the *declaring plugin* loads before or after the dependency: `BEFORE`
+ * runs the declaring plugin first (the dependency loads last), `AFTER` runs the
+ * dependency first (the declaring plugin loads last).
+ */
 enum class LoadOrder { BEFORE, AFTER, OMIT }
 
 interface DependencyInfo {

@@ -64,27 +64,27 @@ class LoadOrderGraphTest {
     @Test
     fun `a three-way required cycle is broken deterministically and still orders`() {
         // Three mutually required plugins: every edge is a hard edge, forming a
-        // complete directed graph on A, B, C. CycleBreaker.findCycles() enumerates
-        // every simple cycle here, and breakCycles() removes one still-connected
-        // edge per cycle it finds — enough of them that the retry sort succeeds,
-        // so CyclicLoadOrderException is never thrown. What actually matters is
-        // that the result is a full, valid ordering and every dropped constraint
-        // is accounted for.
+        // complete directed graph on A, B, C (six edges: A<->B, B<->C, A<->C).
+        // CycleBreaker.findCycles() enumerates all five simple cycles on that
+        // graph (three 2-cycles, two 3-cycles), and breakCycles() removes one
+        // still-intact edge per cycle, skipping any cycle an earlier removal
+        // already broke — so the retry sort succeeds and CyclicLoadOrderException
+        // is never thrown. Hand-traced expected removals (see task-4-report.md):
+        // B->A, then C->A, then C->B; the remaining edges A->B, A->C, B->C are
+        // acyclic and sort to [A, B, C].
         val a = TestMeta("A", mapOf("B" to TestDep(required = true), "C" to TestDep(required = true)))
         val b = TestMeta("B", mapOf("A" to TestDep(required = true), "C" to TestDep(required = true)))
         val c = TestMeta("C", mapOf("A" to TestDep(required = true), "B" to TestDep(required = true)))
 
-        val declaredEdges = setOf("A" to "B", "A" to "C", "B" to "A", "B" to "C", "C" to "A", "C" to "B")
+        val expectedRemovedEdges = listOf("B" to "A", "C" to "A", "C" to "B")
 
         fun build() = LoadOrderGraph(DependencyPhase.PLUGIN).apply { add(a); add(b); add(c) }
 
         val graph1 = build()
         val result1 = graph1.order()
 
-        assertEquals(setOf("A", "B", "C"), result1.toSet())
-        assertEquals(3, result1.size)
-        assertTrue(graph1.removedEdges.isNotEmpty())
-        assertTrue(graph1.removedEdges.all { it in declaredEdges })
+        assertEquals(listOf("A", "B", "C"), result1)
+        assertEquals(expectedRemovedEdges, graph1.removedEdges)
 
         val graph2 = build()
         val result2 = graph2.order()
