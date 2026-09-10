@@ -24,8 +24,19 @@ class PluginProvider(
     var events: PluginEventRegistryImpl? = null
     var job: CompletableJob? = null
 
-    /** True once a start-side hook has been entered — gates whether onStop runs. ADR-0008. */
+    /**
+     * True once onInit has RETURNED successfully — gates whether onStop runs. ADR-0008's
+     * teardown table: a plugin disabled during onInit "never entered a start hook", so
+     * authors may assume onStop implies a prior successful onInit.
+     */
     var enteredStartHook: Boolean = false
+
+    /**
+     * True once onStop has been invoked, from wherever. Shutdown runs it as a phase (in
+     * reverse dependency order, accumulating failures) and teardown runs it best-effort
+     * for a plugin disabled at runtime; a normal plugin must still get exactly one.
+     */
+    var stopHookInvoked: Boolean = false
 
     override fun toString() = "${meta.name} v${meta.version} [$state]"
 }

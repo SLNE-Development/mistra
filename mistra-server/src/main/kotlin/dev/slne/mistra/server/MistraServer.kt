@@ -75,8 +75,10 @@ class MistraServer(private val config: ServerConfig) {
         constructPlugins()
 
         engine.runPhase("onInit") { provider ->
-            provider.enteredStartHook = true
             provider.plugin?.onInit()
+            // AFTER onInit returns, never before: a plugin that threw inside onInit must
+            // not get an onStop from the teardown path. ADR-0008's teardown table.
+            provider.enteredStartHook = true
             provider.state = PluginState.INITIALISED
         }
 
@@ -111,21 +113,16 @@ class MistraServer(private val config: ServerConfig) {
                 // onStop runs BEFORE stopCleanly() so the scheduler backing the tick
                 // dispatchers is still alive. ADR-0006.
                 val failures = engine.runPhase("onStop", reversed = true, continueOnFailure = true) { provider ->
-                    if (provider.enteredStartHook) provider.plugin?.onStop()
+                    if (provider.enteredStartHook && !provider.stopHookInvoked) {
+                        provider.stopHookInvoked = true
+                        provider.plugin?.onStop()
+                    }
                     provider.state = PluginState.STOPPED
                 }
 
                 // Every remaining plugin still gets its resources released even if an
                 // earlier provider's teardown throws. ADR-0008: shutdown never aborts.
-                registry.all.forEach { provider ->
-                    try {
-                        teardown(provider)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        logger.error("Teardown of {} failed", provider.meta.name, e)
-                    }
-                }
+                registry.all.forEach { provider -> teardownQuietly(provider) }
 
                 if (failures.isNotEmpty()) {
                     logger.warn("Shutdown completed with {} error(s)", failures.size)
@@ -146,6 +143,24 @@ class MistraServer(private val config: ServerConfig) {
 
     /** ADR-0008's teardown table: release exactly what this plugin actually holds. */
     internal suspend fun teardown(provider: PluginProvider) {
+        // "onStart, or later at runtime": onStop best-effort, THEN cancel scope -> detach
+        // node -> close loader. It runs before the job is cancelled because onStop
+        // suspends and needs its scope alive; it is gated on enteredStartHook because a
+        // plugin that never completed onInit has nothing to stop; and it is swallowed
+        // because this is a release path that must not abort partway and leak the rest.
+        // stopHookInvoked keeps a normally-stopped plugin from being stopped twice —
+        // shutdown() runs the onStop phase before it tears anything down.
+        if (provider.enteredStartHook && !provider.stopHookInvoked) {
+            provider.stopHookInvoked = true
+            try {
+                provider.plugin?.onStop()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logger.error("{} failed onStop while being disabled", provider.meta.name, e)
+            }
+        }
+
         provider.job?.let { job ->
             job.cancel()
             withTimeoutOrNull(SCOPE_JOIN_TIMEOUT_MS) { job.join() }
@@ -167,7 +182,7 @@ class MistraServer(private val config: ServerConfig) {
         }
     }
 
-    private fun dropUnresolvable(phase: DependencyPhase) {
+    private suspend fun dropUnresolvable(phase: DependencyPhase) {
         val graph = registry.visibilityGraph(phase)
         registry.active.forEach { provider ->
             val missing = graph.missingRequired(provider.meta)
@@ -176,8 +191,23 @@ class MistraServer(private val config: ServerConfig) {
                     "Could not load '{}': missing required {} dependencies {}",
                     provider.meta.name, phase.name.lowercase(), missing,
                 )
+                // ADR-0008: a plugin disabled during bootstrap still gets its classloader
+                // closed. Discarding these would hold the jar open for the life of the
+                // server — on Windows that locks the file, so an operator cannot even
+                // replace the offending plugin without a restart.
                 registry.disable(provider, "missing required dependencies $missing")
+                    .forEach { disabled -> teardownQuietly(disabled) }
             }
+        }
+    }
+
+    private suspend fun teardownQuietly(provider: PluginProvider) {
+        try {
+            teardown(provider)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.error("Teardown of {} failed", provider.meta.name, e)
         }
     }
 
