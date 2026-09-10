@@ -19,8 +19,9 @@ import java.nio.file.Path
 /**
  * Transitive Maven resolution via Eclipse Aether. ADR-0005.
  *
- * Artifacts are cached in `libraries/` next to the server jar, shared across
- * plugins — the cache is shared, the resulting classloaders are not.
+ * Artifacts are cached in a `libraries/` directory resolved against the process's
+ * working directory, shared across plugins — the cache is shared, the resulting
+ * classloaders are not.
  */
 class MavenLibraryResolver : ClassPathLibrary {
 
@@ -35,6 +36,16 @@ class MavenLibraryResolver : ClassPathLibrary {
 
     override fun register(store: LibraryStore) {
         val system: RepositorySystem = RepositorySystemSupplier().get()
+        // (true, true) is deliberate, not an oversight: exact Paper parity per ADR-0005's
+        // "Decision". These flags only govern how a dependency's *descriptor* (its POM) is
+        // read while collecting the dependency graph — they tolerate an unreadable or absent
+        // POM, not a missing artifact. An artifact that genuinely cannot be fetched still
+        // fails resolveDependencies below and is wrapped in LibraryLoadingException. The
+        // trade-off: a plugin with a dependency that has a broken/missing POM can resolve
+        // "successfully" with an incomplete transitive classpath, and only fail later at
+        // first use of a class that should have come from that branch. Tightening this would
+        // make resolution fail against real-world artifacts with imperfect POMs, which is
+        // exactly what Paper's own choice of (true, true) is avoiding.
         val session = org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy(true, true)
             .let {
                 org.apache.maven.repository.internal.MavenRepositorySystemUtils.newSession().apply {
