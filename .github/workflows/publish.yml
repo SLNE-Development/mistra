@@ -6,9 +6,10 @@ on:
       - version/*
   workflow_dispatch:
 
-# self-hosted runners are a fixed pool and this workflow uploads artifacts.
-# cancel-in-progress is deliberately false: never kill a publish mid-upload -
-# queue the second run behind the first instead.
+# cancel-in-progress is deliberately false, the opposite of test.yml: this
+# workflow uploads artifacts, and `./gradlew publish` is not idempotent, so a
+# run interrupted mid-upload cannot simply be retried. Queue the second run
+# behind the first instead.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -19,7 +20,7 @@ permissions:
 jobs:
   publish:
     name: Build, publish and release
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
@@ -107,9 +108,9 @@ jobs:
       #     --title "Release <VERSION>" --generate-notes
       # See ADR-0015.
       #
-      # Pinned to a commit SHA, not the mutable `v2` tag: this is third-party code
-      # running on a self-hosted runner, and a retagged `v2` would execute here
-      # unreviewed.
+      # Pinned to a commit SHA, not the mutable `v2` tag: this is third-party
+      # code running with `contents: write`, and a retagged `v2` would execute
+      # here unreviewed.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:

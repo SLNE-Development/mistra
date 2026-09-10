@@ -6,7 +6,7 @@ on:
     branches:
       - main
 
-# self-hosted runners are a fixed pool, so a superseded run is wasted capacity.
+# A superseded run is wasted work: cancel it and let the newer commit win.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,11 +17,9 @@ permissions:
 jobs:
   test:
     name: Build and check
-    # ubuntu-latest, not self-hosted: `pull_request` runs a fork's own build
-    # scripts as arbitrary code, and self-hosted runners persist state between
-    # jobs — a later publish run on the same machine holds the reposilite
-    # credential. Hosted runners are ephemeral, so that path is severed.
-    # publish.yml stays self-hosted: it only runs on trusted `version/*` pushes.
+    # GitHub-hosted, and that matters here beyond convenience: `pull_request`
+    # runs a fork's own build scripts as arbitrary code. Hosted runners are
+    # ephemeral, so nothing a fork does can persist into a later publish run.
     runs-on: ubuntu-latest
 
     steps:

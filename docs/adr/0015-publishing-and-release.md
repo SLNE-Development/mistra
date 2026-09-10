@@ -13,7 +13,7 @@ solves the same problem by calling a shared reusable workflow,
 
 ## Decision
 
-**Repo-local workflows**, on `self-hosted` runners, rather than calling the shared
+**Repo-local workflows**, on GitHub-hosted runners, rather than calling the shared
 reusable workflow.
 
 The shared workflow does `shadowJar` -> `checkKotlinAbi` -> `publish` -> release,
@@ -31,7 +31,7 @@ people:
 | Credentials | env `SLNE_RELEASES_REPO_USERNAME` / `SLNE_RELEASES_REPO_PASSWORD` |
 | Version source | `gradle.properties` `version` + `snapshot` |
 | Release trigger | push to `version/*` |
-| Runner | `ubuntu-latest` for PR builds, `self-hosted` for `version/*` publishes; GraalVM 25 on both |
+| Runner | `ubuntu-latest`, GraalVM 25 |
 
 Published: `mistra-api` (with sources jar) and `mistra-plugin-gradle` (main
 artifact plus its `dev.slne.mistra.plugin-yml.gradle.plugin` marker).
@@ -51,12 +51,13 @@ snapshots repository has been set up.
 - `group`/`version` are propagated to subprojects explicitly in the root build.
   Gradle does not inherit `version`, and derives `group` from the root project's
   name — before this ADR, `mistra-api` resolved to `mistra:mistra-api:unspecified`.
-- Pull-request builds run on `ubuntu-latest`, not the self-hosted pool. A
-  `pull_request` build executes the fork's own build scripts, and a self-hosted
-  runner persists state into later jobs — including the `version/*` publish that
-  holds the repository credential. Hosted runners are ephemeral, so untrusted
-  code never shares a machine with the credential. Publishes stay self-hosted:
-  they run only on trusted pushes.
+- Both workflows run on GitHub-hosted runners, diverging from surf, which uses
+  the organisation's self-hosted pool. Hosted runners are ephemeral, which
+  matters most for `test.yml`: a `pull_request` build executes the fork's own
+  build scripts as arbitrary code, and on a self-hosted runner that state would
+  persist into the later `version/*` publish that holds the repository
+  credential. Ephemeral runners sever that path. The cost is that builds no
+  longer reuse a warm Gradle cache between runs.
 - `./gradlew publish` is not idempotent, so a run that publishes successfully and
   then fails while creating the GitHub release cannot be recovered by re-running
   the workflow — the re-run is rejected at the duplicate coordinate. Recover by
