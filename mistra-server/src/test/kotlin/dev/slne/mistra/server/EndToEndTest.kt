@@ -29,35 +29,40 @@ class EndToEndTest {
     @Test
     fun `boots, runs hooks in order, and shuts down`(@TempDir dir: Path) = runBlocking {
         System.clearProperty("mistra.test.hooks")
-
-        val plugins = dir.resolve("plugins").createDirectories()
-        Fixtures.jar("delta").copyTo(plugins.resolve("delta.jar"))
-
-        val config = ServerConfig(
-            host = "127.0.0.1",
-            port = 0,                       // ephemeral: let the OS choose
-            auth = AuthConfig("offline", ""),
-            pluginsDirectoryName = plugins.toString(),
-        )
-
-        val server = MistraServer(config)
         try {
-            server.boot()
+            val plugins = dir.resolve("plugins").createDirectories()
+            Fixtures.jar("delta").copyTo(plugins.resolve("delta.jar"))
 
-            assertEquals("onInit,onStart,", System.getProperty("mistra.test.hooks"))
-            assertTrue(plugins.resolve("Delta").exists(), "data directory must be created")
+            val config = ServerConfig(
+                host = "127.0.0.1",
+                port = 0,                       // ephemeral: let the OS choose
+                auth = AuthConfig("offline", ""),
+                pluginsDirectoryName = plugins.toString(),
+            )
+
+            val server = MistraServer(config)
+            try {
+                server.boot()
+
+                assertEquals("onInit,onStart,", System.getProperty("mistra.test.hooks"))
+                assertTrue(plugins.resolve("Delta").exists(), "data directory must be created")
+                assertTrue(
+                    MinecraftServer.getGlobalEventHandler().children.any { it.name == "mistra:Delta" },
+                    "the plugin's event node must be attached",
+                )
+            } finally {
+                server.shutdown()
+            }
+
+            assertEquals("onInit,onStart,onStop,", System.getProperty("mistra.test.hooks"))
             assertTrue(
-                MinecraftServer.getGlobalEventHandler().children.any { it.name == "mistra:Delta" },
-                "the plugin's event node must be attached",
+                MinecraftServer.getGlobalEventHandler().children.none { it.name == "mistra:Delta" },
+                "the plugin's event node must be detached on teardown",
             )
         } finally {
-            server.shutdown()
+            // The JVM is shared with 78 other tests — leave no global state behind,
+            // pass or fail.
+            System.clearProperty("mistra.test.hooks")
         }
-
-        assertEquals("onInit,onStart,onStop,", System.getProperty("mistra.test.hooks"))
-        assertTrue(
-            MinecraftServer.getGlobalEventHandler().children.none { it.name == "mistra:Delta" },
-            "the plugin's event node must be detached on teardown",
-        )
     }
 }

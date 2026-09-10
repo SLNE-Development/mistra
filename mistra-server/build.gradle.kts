@@ -45,10 +45,14 @@ tasks.shadowJar {
     // this transformer, a naive shade keeps only one dependency's cache and silently
     // drops the rest — Log4j2 then finds zero ConfigurationFactory plugins and can never
     // load any configuration, bundled or external, leaving the shipped jar effectively
-    // logless. DuplicatesStrategy must be INCLUDE so every dependency's copy actually
-    // reaches the transformer instead of being dropped before it runs (per Shadow's own
-    // docs at gradleup.com/shadow/configuration/merging).
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    // logless. Scoped to just this one path — a task-wide
+    // `duplicatesStrategy = DuplicatesStrategy.INCLUDE` also silences the warning, but it
+    // makes Shadow write every OTHER duplicated, untransformed path (e.g.
+    // META-INF/sisu/javax.inject.Named, which the bundled Maven resolver's Sisu DI actually
+    // reads) into the jar as multiple ambiguous zip entries instead of one.
     transform<Log4j2PluginsCacheFileTransformer>()
+    filesMatching("META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
     manifest { attributes("Main-Class" to "dev.slne.mistra.server.MainKt", "Multi-Release" to "true") }
 }
