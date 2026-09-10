@@ -7,12 +7,19 @@ package dev.slne.mistra.gradle
  * in mistra-server. ADR-0016 explains why this is copied rather than shared, and
  * `DescriptorParityTest` is what stops the two copies drifting. If you change a
  * rule here, change it there — and the parity test will tell you if you did not.
+ *
+ * The one deliberate exception is the `version: unspecified` rule below, which is
+ * build-time-only. It is documented at its call site and asserted, as an explicit
+ * asymmetry, by `DescriptorParityTest`.
  */
 object MistraDescriptorValidator {
 
     private val RESERVED_NAMES = setOf("mistra", "minestom")
     private val NAME_PATTERN = Regex("^[A-Za-z0-9_.-]+$")
     private val RESERVED_NAMESPACES = listOf("dev.slne.mistra.", "net.minestom.")
+
+    /** Gradle's own default for an unset `version`. */
+    private const val GRADLE_UNSPECIFIED_VERSION = "unspecified"
 
     fun validate(model: DescriptorModel) {
         if (model.name.isBlank()) throw InvalidPluginDescriptionException("'name' is required")
@@ -36,6 +43,21 @@ object MistraDescriptorValidator {
         if (model.name in model.provides) {
             throw InvalidPluginDescriptionException(
                 "plugin '${model.name}' declares a 'provides' alias for itself",
+            )
+        }
+
+        // BUILD-TIME ONLY, deliberately absent from mistra-server. `version` defaults
+        // from `project.version`, and Gradle's default for that is the literal string
+        // "unspecified" — non-blank, so every rule above waves it through. That is a
+        // Gradle-build smell, not something the server has any business knowing about,
+        // so this rule is intentionally NOT part of the ADR-0016 parity set.
+        //
+        // Checked last on purpose: a descriptor that also breaks an ADR-0003 rule
+        // should report that rule, not this incidental default.
+        if (model.version.equals(GRADLE_UNSPECIFIED_VERSION, ignoreCase = true)) {
+            throw InvalidPluginDescriptionException(
+                "'version' is '${model.version}' — set `version` in your build script, " +
+                    "or `version` in the mistra { } block",
             )
         }
     }

@@ -56,6 +56,30 @@ class MistraDescriptorValidatorTest {
     }
 
     @Test
+    fun `rejects Gradle's unspecified version and says how to fix it`() {
+        // `project.version` defaults to the literal string "unspecified", which is
+        // non-blank and so passes every other rule. Gradle-side only, on purpose:
+        // see MistraDescriptorValidator and DescriptorParityTest.
+        listOf("unspecified", "Unspecified", "UNSPECIFIED").forEach { version ->
+            val error = assertFailsWith<InvalidPluginDescriptionException>(
+                "expected version '$version' to be rejected",
+            ) {
+                MistraDescriptorValidator.validate(model(version = version))
+            }
+            assertTrue(
+                error.message!!.contains("unspecified", ignoreCase = true),
+                error.message!!,
+            )
+            assertTrue(error.message!!.contains("mistra { }"), error.message!!)
+        }
+    }
+
+    @Test
+    fun `accepts a version that merely contains the word unspecified`() {
+        MistraDescriptorValidator.validate(model(version = "1.0.0-unspecified"))
+    }
+
+    @Test
     fun `rejects a blank main`() {
         assertFailsWith<InvalidPluginDescriptionException> {
             MistraDescriptorValidator.validate(model(main = ""))

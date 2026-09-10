@@ -6,6 +6,8 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipFile
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -23,11 +25,17 @@ class PluginFunctionalTest {
                 id("dev.slne.mistra.plugin-yml")
             }
 
+            version = "1.0.0"
+
             mistra {
                 main = "com.acme.AcmePlugin"
             }
             """.trimIndent(),
             "generateMistraPluginDescription",
+            // The one invocation that also proves configuration-cache compatibility.
+            // Keep it on the simplest case: if this ever fails, the cause is the
+            // plugin's configuration, not this fixture.
+            "--configuration-cache",
         )
 
         assertEquals(
@@ -96,19 +104,23 @@ class PluginFunctionalTest {
 
         project.build(
             """
+            import dev.slne.mistra.gradle.LoadOrder
+
             plugins {
                 java
                 id("dev.slne.mistra.plugin-yml")
             }
 
+            version = "1.0.0"
+
             mistra {
                 main = "com.acme.AcmePlugin"
                 bootstrapDependencies {
-                    register("Foo") { load = dev.slne.mistra.gradle.LoadOrder.BEFORE }
+                    register("Foo") { load = LoadOrder.BEFORE }
                 }
                 pluginDependencies {
                     register("Bar") {
-                        load = dev.slne.mistra.gradle.LoadOrder.AFTER
+                        load = LoadOrder.AFTER
                         required = false
                         joinClasspath = false
                     }
@@ -180,6 +192,72 @@ class PluginFunctionalTest {
             result.output.contains("plugin name 'mistra' is reserved"),
             result.output,
         )
+    }
+
+    @Test
+    fun `fails clearly when a hand-written descriptor is left behind`(@TempDir tmp: Path) {
+        // The migration case: an author who applies this plugin without deleting
+        // their old descriptor. Without this check they get processResources'
+        // duplicate-entry failure, which names neither this plugin nor the file.
+        val project = TestProject.create(tmp)
+        val handWritten = tmp.resolve("src/main/resources/mistra-plugin.yml")
+        handWritten.parent.createDirectories()
+        handWritten.writeText(
+            """
+            name: Acme
+            version: 1.0.0
+            main: com.acme.AcmePlugin
+            """.trimIndent(),
+        )
+
+        val result = project.buildAndFail(
+            """
+            plugins {
+                java
+                id("dev.slne.mistra.plugin-yml")
+            }
+
+            mistra {
+                main = "com.acme.AcmePlugin"
+            }
+            """.trimIndent(),
+            "generateMistraPluginDescription",
+        )
+
+        assertTrue(
+            result.output.contains("a hand-written mistra-plugin.yml exists at"),
+            result.output,
+        )
+        assertTrue(result.output.contains("dev.slne.mistra.plugin-yml"), result.output)
+        assertTrue(result.output.contains(handWritten.toString()), result.output)
+    }
+
+    @Test
+    fun `builds normally when the only descriptor is the generated one`(@TempDir tmp: Path) {
+        // The guard must not fire on a project that has a `src/main/resources`
+        // directory holding anything other than a descriptor.
+        val project = TestProject.create(tmp)
+        val other = tmp.resolve("src/main/resources/config.yml")
+        other.parent.createDirectories()
+        other.writeText("hello: world")
+
+        project.build(
+            """
+            plugins {
+                java
+                id("dev.slne.mistra.plugin-yml")
+            }
+
+            version = "1.0.0"
+
+            mistra {
+                main = "com.acme.AcmePlugin"
+            }
+            """.trimIndent(),
+            "generateMistraPluginDescription",
+        )
+
+        assertTrue(project.descriptorText().contains("main: com.acme.AcmePlugin"))
     }
 
     @Test
