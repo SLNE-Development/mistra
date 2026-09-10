@@ -9,3 +9,4 @@ logs/
 
 # Eclipse / VS Code JDT output (mirrors the Gradle source sets)
 bin/
+.vscode
