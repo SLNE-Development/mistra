@@ -17,7 +17,12 @@ permissions:
 jobs:
   test:
     name: Build and check
-    runs-on: self-hosted
+    # ubuntu-latest, not self-hosted: `pull_request` runs a fork's own build
+    # scripts as arbitrary code, and self-hosted runners persist state between
+    # jobs — a later publish run on the same machine holds the reposilite
+    # credential. Hosted runners are ephemeral, so that path is severed.
+    # publish.yml stays self-hosted: it only runs on trusted `version/*` pushes.
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository

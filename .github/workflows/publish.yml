@@ -10,15 +10,11 @@ on:
 # cancel-in-progress is deliberately false: never kill a publish mid-upload -
 # queue the second run behind the first instead.
 concurrency:
-  group: publish-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: write
-
-env:
-  SLNE_RELEASES_REPO_USERNAME: ${{ secrets.SLNE_RELEASES_REPO_USERNAME }}
-  SLNE_RELEASES_REPO_PASSWORD: ${{ secrets.SLNE_RELEASES_REPO_PASSWORD }}
 
 jobs:
   publish:
@@ -53,8 +49,21 @@ jobs:
       - name: Build the server fat jar
         run: ./gradlew :mistra-server:shadowJar --no-scan --stacktrace
 
-      - name: Publish Maven artifacts
-        run: ./gradlew publish --no-scan --stacktrace
+      # Every fallible check runs BEFORE `publish`, the one irreversible step.
+      # A missing or renamed jar found afterwards would have already burned the
+      # reposilite coordinate and forced the manual recovery documented below.
+      - name: Verify the fat jar exists
+        shell: bash
+        run: |
+          JAR=mistra-server/build/libs/mistra.jar
+
+          if [ ! -f "$JAR" ]; then
+            echo "Expected the shaded server jar at $JAR but it is missing." >&2
+            ls -la mistra-server/build/libs/ || true
+            exit 1
+          fi
+
+          echo "Release asset: $JAR ($(du -h "$JAR" | cut -f1))"
 
       - name: Read project version
         shell: bash
@@ -78,28 +87,31 @@ jobs:
 
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Verify the fat jar exists
-        shell: bash
-        run: |
-          JAR=mistra-server/build/libs/mistra.jar
+      # The reposilite credential is scoped to this step alone. Every other step -
+      # checkout, setup-java, setup-gradle and the third-party release action -
+      # runs without the password anywhere in its environment.
+      - name: Publish Maven artifacts
+        run: ./gradlew publish --no-scan --stacktrace
+        env:
+          SLNE_RELEASES_REPO_USERNAME: ${{ secrets.SLNE_RELEASES_REPO_USERNAME }}
+          SLNE_RELEASES_REPO_PASSWORD: ${{ secrets.SLNE_RELEASES_REPO_PASSWORD }}
 
-          if [ ! -f "$JAR" ]; then
-            echo "Expected the shaded server jar at $JAR but it is missing." >&2
-            ls -la mistra-server/build/libs/ || true
-            exit 1
-          fi
-
-          echo "Release asset: $JAR ($(du -h "$JAR" | cut -f1))"
-
-      # If this step fails AFTER "Publish Maven artifacts" succeeded, do NOT just
-      # re-run the workflow: `./gradlew publish` is not idempotent and reposilite
-      # rejects the duplicate coordinate, so the re-run dies before reaching here.
-      # Recover by creating the release by hand for the already-published version:
+      # This is now the only step after "Publish Maven artifacts", and the jar and
+      # version it needs were both checked before publishing - so the remaining
+      # failure modes are the GitHub API's, not ours. If it fails anyway, do NOT
+      # just re-run the workflow: `./gradlew publish` is not idempotent and
+      # reposilite rejects the duplicate coordinate, so the re-run dies at the
+      # publish step before reaching here. Recover by creating the release by hand
+      # for the already-published version:
       #   gh release create v<VERSION> mistra-server/build/libs/mistra.jar \
       #     --title "Release <VERSION>" --generate-notes
       # See ADR-0015.
+      #
+      # Pinned to a commit SHA, not the mutable `v2` tag: this is third-party code
+      # running on a self-hosted runner, and a retagged `v2` would execute here
+      # unreviewed.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: v${{ env.VERSION }}
           name: Release ${{ env.VERSION }}

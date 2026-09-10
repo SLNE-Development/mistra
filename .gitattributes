@@ -1,0 +1,4 @@
+# The committed ABI reference dump is compared byte-for-byte by `checkKotlinAbi`.
+# Without this, a fresh clone on Windows materialises it with CRLF and the check
+# fails against a dump nobody changed.
+*.api text eol=lf

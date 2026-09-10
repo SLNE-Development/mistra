@@ -18,7 +18,7 @@ publishing {
     publications.create<MavenPublication>("maven") { from(components["java"]) }
 }
 
-// ADR-0016. The reference dump lives at api/mistra-api.api and is committed.
+// The reference dump lives at api/mistra-api.api and is committed.
 // checkKotlinAbi is registered as a dependency of `check`, so `./gradlew build`
 // validates the ABI. `abiValidation()` with no argument is what enables it —
 // the older `abiValidation { enabled.set(true) }` form is deprecated and removed.
