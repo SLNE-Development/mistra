@@ -6,8 +6,10 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 /** Writes `mistra-plugin.yml` into [outputDirectory]. ADR-0016. */
+@DisableCachingByDefault(because = "Writing a small YAML file is cheaper than a cache round-trip")
 abstract class GenerateMistraPluginDescription : DefaultTask() {
 
     @get:Input

@@ -130,8 +130,39 @@ class DescriptorParityTest {
         assertEquals(false, meta.hasOpenClassloader)
         assertEquals(emptyMap(), meta.dependencies(DependencyPhase.BOOTSTRAP))
 
-        // ADR-0003's sub-field defaults, resolved by the server, not written by us.
+        // `load` is genuinely omitted by the generator and resolved by the server
+        // to ADR-0003's OMIT default. `required` and `join-classpath` are always
+        // written explicitly by DescriptorWriter.writeSection (ADR-0016's
+        // always-write rule), so these two assertions confirm the generator's own
+        // defaults match ADR-0003 rather than exercising the server's fallback.
         val bar = meta.dependencies(DependencyPhase.PLUGIN).getValue("Bar")
+        assertEquals(ApiLoadOrder.OMIT, bar.load)
+        assertEquals(true, bar.required)
+        assertEquals(true, bar.joinClasspath)
+    }
+
+    @Test
+    fun `the server applies its own sub-field defaults when the generator's are absent`(@TempDir tmp: Path) {
+        // The generator always writes `required`/`join-classpath` (ADR-0016's
+        // always-write rule), so no generated descriptor can exercise the server's
+        // `?: true` fallback. Hand-author one that omits them, so a regression in
+        // DependencyEntry's defaults cannot pass unnoticed.
+        val jarPath = tmp.resolve("defaults.jar")
+        writeJarWithDescriptor(
+            jarPath,
+            """
+            name: Acme
+            version: 1.0.0
+            main: com.acme.AcmePlugin
+            dependencies:
+              plugin:
+                Bar: {}
+            """.trimIndent(),
+        )
+
+        val meta = JarFile(jarPath.toFile()).use { DescriptorLoader.load(it, jarPath) }
+        val bar = meta.dependencies(DependencyPhase.PLUGIN).getValue("Bar")
+
         assertEquals(ApiLoadOrder.OMIT, bar.load)
         assertEquals(true, bar.required)
         assertEquals(true, bar.joinClasspath)
@@ -154,27 +185,27 @@ class DescriptorParityTest {
 
     @Test
     fun `both sides reject a reserved plugin name`(@TempDir tmp: Path) {
-        // The Gradle plugin refuses to generate it...
-        assertFailsWith<InvalidPluginDescriptionException> {
-            MistraDescriptorValidator.validate(
-                DescriptorModel(
-                    name = "mistra",
-                    version = "1.0.0",
-                    main = "com.acme.AcmePlugin",
-                    bootstrapper = null,
-                    loader = null,
-                    provides = emptyList(),
-                    hasOpenClassloader = false,
-                    description = null,
-                    authors = emptyList(),
-                    contributors = emptyList(),
-                    website = null,
-                    prefix = null,
-                    bootstrapDependencies = emptyList(),
-                    pluginDependencies = emptyList(),
-                ),
-            )
-        }
+        // The Gradle plugin refuses to generate it, exercised the way it really
+        // runs — through a real build, not a direct call to the validator...
+        val project = TestProject.create(tmp)
+        val result = project.buildAndFail(
+            """
+            plugins {
+                java
+                id("dev.slne.mistra.plugin-yml")
+            }
+
+            mistra {
+                name = "mistra"
+                main = "com.acme.AcmePlugin"
+            }
+            """.trimIndent(),
+            "generateMistraPluginDescription",
+        )
+        assertTrue(
+            result.output.contains("plugin name 'mistra' is reserved"),
+            result.output,
+        )
 
         // ...and the server refuses to load a hand-written one.
         val jarPath = tmp.resolve("reserved.jar")
