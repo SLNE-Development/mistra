@@ -26,6 +26,7 @@ the server bootstrap skeleton), and current Minestom source.
 | [0013](0013-v1-api-surface.md) | What `mistra-api` does and does not provide in v1 |
 | [0014](0014-toolchain-and-versions.md) | Toolchain and dependency versions |
 | [0015](0015-publishing-and-release.md) | Publishing and release pipeline |
+| [0016](0016-build-time-descriptor-generation.md) | Build-time descriptor generation |
 
 ## The shape, in one page
 
