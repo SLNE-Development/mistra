@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation(libs.configurate.yaml)
+    compileOnly(gradleKotlinDsl())
 
     testImplementation(libs.junit.jupiter)
     testImplementation(gradleTestKit())
