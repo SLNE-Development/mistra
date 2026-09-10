@@ -17,19 +17,19 @@ import dev.slne.mistra.server.discovery.PluginState
 import dev.slne.mistra.server.event.PluginEventRegistryImpl
 import dev.slne.mistra.server.lifecycle.PhaseEngine
 import dev.slne.mistra.server.lifecycle.PluginRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger
 import net.minestom.server.Auth
 import net.minestom.server.MinecraftServer
 import org.slf4j.LoggerFactory
 import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
-import kotlin.io.path.createDirectories
 
 class MistraServer(private val config: ServerConfig) {
 
@@ -42,7 +42,16 @@ class MistraServer(private val config: ServerConfig) {
     private lateinit var registry: PluginRegistry
     private lateinit var engine: PhaseEngine
     private lateinit var minecraftServer: MinecraftServer
-    private val stopping = AtomicBoolean(false)
+
+    /**
+     * Guards shutdown()'s idempotence. A Mutex (rather than an AtomicBoolean
+     * compare-and-set) so a second caller genuinely WAITS for the first
+     * shutdown to finish instead of returning immediately — ADR-0008: shutdown
+     * is never abortable, and a caller racing the JVM shutdown hook must not
+     * see truncated work.
+     */
+    private val shutdownLock = Mutex()
+    private var shutdownComplete = false
 
     suspend fun boot() {
         val providers = PluginDiscovery(
@@ -86,23 +95,53 @@ class MistraServer(private val config: ServerConfig) {
     }
 
     suspend fun shutdown() {
-        if (!stopping.compareAndSet(false, true)) return
-        logger.info("Shutting down")
+        shutdownLock.withLock {
+            // A second, losing caller (e.g. the JVM shutdown hook racing an explicit
+            // shutdown() from boot's failure path) must block here until the first
+            // caller's work is genuinely done, then return without redoing it —
+            // never race ahead of it. ADR-0008: shutdown is never abortable.
+            if (shutdownComplete) return@withLock
+            logger.info("Shutting down")
 
-        // onStop runs BEFORE stopCleanly() so the scheduler backing the tick
-        // dispatchers is still alive. ADR-0006.
-        val failures = engine.runPhase("onStop", reversed = true, continueOnFailure = true) { provider ->
-            if (provider.enteredStartHook) provider.plugin?.onStop()
-            provider.state = PluginState.STOPPED
+            // If boot() failed before registry/engine were assigned, there is
+            // nothing resolved yet to run onStop for or tear down — attempting to
+            // use them would throw UninitializedPropertyAccessException and hide
+            // the real boot failure from the operator.
+            if (::registry.isInitialized && ::engine.isInitialized) {
+                // onStop runs BEFORE stopCleanly() so the scheduler backing the tick
+                // dispatchers is still alive. ADR-0006.
+                val failures = engine.runPhase("onStop", reversed = true, continueOnFailure = true) { provider ->
+                    if (provider.enteredStartHook) provider.plugin?.onStop()
+                    provider.state = PluginState.STOPPED
+                }
+
+                // Every remaining plugin still gets its resources released even if an
+                // earlier provider's teardown throws. ADR-0008: shutdown never aborts.
+                registry.all.forEach { provider ->
+                    try {
+                        teardown(provider)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logger.error("Teardown of {} failed", provider.meta.name, e)
+                    }
+                }
+
+                if (failures.isNotEmpty()) {
+                    logger.warn("Shutdown completed with {} error(s)", failures.size)
+                }
+            } else {
+                logger.warn("Boot did not get far enough to have anything to tear down")
+            }
+
+            // Calling stopCleanly() on a server that was never init()'d is its own
+            // failure mode — only do it if MinecraftServer.init(auth) actually ran.
+            if (::minecraftServer.isInitialized) {
+                MinecraftServer.stopCleanly()
+            }
+
+            shutdownComplete = true
         }
-
-        registry.all.forEach { teardown(it) }
-
-        if (failures.isNotEmpty()) {
-            logger.warn("Shutdown completed with {} error(s)", failures.size)
-        }
-
-        MinecraftServer.stopCleanly()
     }
 
     /** ADR-0008's teardown table: release exactly what this plugin actually holds. */
@@ -121,7 +160,8 @@ class MistraServer(private val config: ServerConfig) {
         provider.events = null
 
         provider.classLoader?.let { loader ->
-            storage.unregister(loader)
+            runCatching { storage.unregister(loader) }
+                .onFailure { logger.warn("Could not unregister classloader for {}", provider.meta.name, it) }
             runCatching { loader.close() }
                 .onFailure { logger.warn("Could not close classloader for {}", provider.meta.name, it) }
         }
