@@ -51,3 +51,9 @@ snapshots repository has been set up.
 - `group`/`version` are propagated to subprojects explicitly in the root build.
   Gradle does not inherit `version`, and derives `group` from the root project's
   name — before this ADR, `mistra-api` resolved to `mistra:mistra-api:unspecified`.
+- `./gradlew publish` is not idempotent, so a run that publishes successfully and
+  then fails while creating the GitHub release cannot be recovered by re-running
+  the workflow — the re-run is rejected at the duplicate coordinate. Recover by
+  creating that release by hand with `gh release create`. Publishing first is
+  still the right order: the reverse would advertise a release whose artifacts
+  had failed to upload.

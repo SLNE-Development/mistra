@@ -6,6 +6,13 @@ on:
       - version/*
   workflow_dispatch:
 
+# self-hosted runners are a fixed pool and this workflow uploads artifacts.
+# cancel-in-progress is deliberately false: never kill a publish mid-upload -
+# queue the second run behind the first instead.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -84,6 +91,13 @@ jobs:
 
           echo "Release asset: $JAR ($(du -h "$JAR" | cut -f1))"
 
+      # If this step fails AFTER "Publish Maven artifacts" succeeded, do NOT just
+      # re-run the workflow: `./gradlew publish` is not idempotent and reposilite
+      # rejects the duplicate coordinate, so the re-run dies before reaching here.
+      # Recover by creating the release by hand for the already-published version:
+      #   gh release create v<VERSION> mistra-server/build/libs/mistra.jar \
+      #     --title "Release <VERSION>" --generate-notes
+      # See ADR-0015.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
