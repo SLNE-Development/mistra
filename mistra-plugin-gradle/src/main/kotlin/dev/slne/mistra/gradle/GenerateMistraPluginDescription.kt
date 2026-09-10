@@ -19,6 +19,7 @@ abstract class GenerateMistraPluginDescription : DefaultTask() {
     @TaskAction
     fun generate() {
         val model = descriptor.get()
+        MistraDescriptorValidator.validate(model)
         val target = outputDirectory.file(DESCRIPTOR_NAME).get().asFile.toPath()
         DescriptorWriter.write(model, target)
     }

@@ -156,4 +156,48 @@ class PluginFunctionalTest {
             assertTrue(text.contains("main: com.acme.AcmePlugin"), text)
         }
     }
+
+    @Test
+    fun `fails the build on a reserved plugin name`(@TempDir tmp: Path) {
+        val project = TestProject.create(tmp)
+
+        val result = project.buildAndFail(
+            """
+            plugins {
+                java
+                id("dev.slne.mistra.plugin-yml")
+            }
+
+            mistra {
+                name = "mistra"
+                main = "com.acme.AcmePlugin"
+            }
+            """.trimIndent(),
+            "generateMistraPluginDescription",
+        )
+
+        assertTrue(
+            result.output.contains("plugin name 'mistra' is reserved"),
+            result.output,
+        )
+    }
+
+    @Test
+    fun `fails the build when main is missing`(@TempDir tmp: Path) {
+        val project = TestProject.create(tmp)
+
+        val result = project.buildAndFail(
+            """
+            plugins {
+                java
+                id("dev.slne.mistra.plugin-yml")
+            }
+
+            mistra { }
+            """.trimIndent(),
+            "generateMistraPluginDescription",
+        )
+
+        assertTrue(result.output.contains("'main' is required"), result.output)
+    }
 }
