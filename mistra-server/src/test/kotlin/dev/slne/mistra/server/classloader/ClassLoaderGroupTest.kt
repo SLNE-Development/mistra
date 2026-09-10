@@ -85,14 +85,17 @@ class ClassLoaderGroupTest {
     fun `locking group actually serialises lookups for the same name`() {
         val concurrentEntries = AtomicInteger(0)
         val maxObservedConcurrency = AtomicInteger(0)
+        val workerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val requester = FakeLoader(TestMeta("Requester"), emptyMap())
 
+        // No assertions in here: a throw on a pool thread would just kill that
+        // thread silently. Record what happened instead, and assert on the main
+        // thread once every worker has finished.
         val trackingDelegate = object : PluginClassLoaderGroup {
             override val access = ClassLoaderAccess.ALL
             override fun getClassByName(name: String, resolve: Boolean, requester: ConfiguredPluginClassLoader): Class<*>? {
                 val entered = concurrentEntries.incrementAndGet()
                 maxObservedConcurrency.updateAndGet { current -> maxOf(current, entered) }
-                assertTrue(entered <= 1, "expected at most one concurrent entry per class name, saw $entered")
                 Thread.sleep(2)
                 concurrentEntries.decrementAndGet()
                 return null
@@ -111,21 +114,31 @@ class ClassLoaderGroupTest {
 
         repeat(threadCount) {
             pool.submit {
-                ready.countDown()
-                go.await()
-                repeat(iterationsPerThread) {
-                    locking.getClassByName("x.Shared", false, requester)
+                try {
+                    ready.countDown()
+                    go.await()
+                    repeat(iterationsPerThread) {
+                        locking.getClassByName("x.Shared", false, requester)
+                    }
+                } catch (t: Throwable) {
+                    workerFailure.compareAndSet(null, t)
+                } finally {
+                    done.countDown()
                 }
-                done.countDown()
             }
         }
 
         ready.await()
         go.countDown()
-        assertTrue(done.await(30, TimeUnit.SECONDS), "worker threads did not finish in time")
+        val finishedInTime = done.await(30, TimeUnit.SECONDS)
         pool.shutdown()
 
-        assertTrue(maxObservedConcurrency.get() <= 1, "locking failed to serialise same-name lookups")
+        workerFailure.get()?.let { throw AssertionError("a worker thread threw unexpectedly", it) }
+        assertTrue(finishedInTime, "worker threads did not finish in time")
+        assertTrue(
+            maxObservedConcurrency.get() <= 1,
+            "expected at most 1 concurrent lookup for the same class name, observed ${maxObservedConcurrency.get()}",
+        )
     }
 
     @Test
