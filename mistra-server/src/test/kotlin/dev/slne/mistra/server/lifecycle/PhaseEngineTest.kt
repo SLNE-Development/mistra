@@ -102,6 +102,61 @@ class PhaseEngineTest {
     }
 
     @Test
+    fun `the disable cascade follows a provides alias`() {
+        // Alpha hard-depends on `Legacy`; Beta provides it. ADR-0008: when Beta dies,
+        // Alpha cannot function and must be disabled too. `missingRequired` already
+        // accepts the alias at boot, so every other consumer of `provides` has to agree.
+        val alpha = PluginProvider(
+            meta = TestMeta("Alpha", mapOf("Legacy" to TestDep(required = true))),
+            source = Path.of("Alpha.jar"),
+            classLoader = null,
+            dataDirectory = Path.of("data/Alpha"),
+        )
+        val beta = PluginProvider(
+            meta = TestMeta("Beta", provides = listOf("Legacy")),
+            source = Path.of("Beta.jar"),
+            classLoader = null,
+            dataDirectory = Path.of("data/Beta"),
+        )
+        val registry = PluginRegistry(listOf(alpha, beta))
+
+        assertEquals(setOf("Alpha"), registry.dependentsOf("Beta"))
+
+        val disabled = registry.disable(beta, "failed onInit")
+
+        assertEquals(PluginState.DISABLED, alpha.state, "the alias-mediated dependent must cascade")
+        assertEquals(setOf("Alpha", "Beta"), disabled.map { it.meta.name }.toSet())
+    }
+
+    @Test
+    fun `a real plugin name beats an alias claimed by someone else`() {
+        // Gamma is a real plugin AND Beta claims `Gamma` as an alias. A dependency on
+        // "Gamma" means the real Gamma — the same precedence LoadOrderGraph uses.
+        val alpha = PluginProvider(
+            meta = TestMeta("Alpha", mapOf("Gamma" to TestDep(required = true))),
+            source = Path.of("Alpha.jar"),
+            classLoader = null,
+            dataDirectory = Path.of("data/Alpha"),
+        )
+        val beta = PluginProvider(
+            meta = TestMeta("Beta", provides = listOf("Gamma")),
+            source = Path.of("Beta.jar"),
+            classLoader = null,
+            dataDirectory = Path.of("data/Beta"),
+        )
+        val gamma = PluginProvider(
+            meta = TestMeta("Gamma"),
+            source = Path.of("Gamma.jar"),
+            classLoader = null,
+            dataDirectory = Path.of("data/Gamma"),
+        )
+        val registry = PluginRegistry(listOf(alpha, beta, gamma))
+
+        assertEquals(setOf("Alpha"), registry.dependentsOf("Gamma"))
+        assertEquals(emptySet(), registry.dependentsOf("Beta"))
+    }
+
+    @Test
     fun `dependentsOf is transitive`() {
         val registry = PluginRegistry(
             listOf(provider("Alpha"), provider("Beta", "Alpha"), provider("Gamma", "Beta")),

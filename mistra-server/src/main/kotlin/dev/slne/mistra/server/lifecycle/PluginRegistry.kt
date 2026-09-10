@@ -17,14 +17,37 @@ class PluginRegistry(providers: List<PluginProvider>) {
     private val logger = LoggerFactory.getLogger(PluginRegistry::class.java)
     private val byName = providers.associateBy { it.meta.name }.toMutableMap()
 
-    /** name -> names that hard-depend on it, in either phase. */
-    private val reverseHardDeps: Map<String, Set<String>> = buildMap<String, MutableSet<String>> {
-        providers.forEach { provider ->
-            DependencyPhase.entries.forEach { phase ->
-                provider.meta.dependencies(phase)
-                    .filterValues { it.required }
-                    .keys
-                    .forEach { target -> getOrPut(target) { mutableSetOf() } += provider.meta.name }
+    /**
+     * REAL plugin name -> names that hard-depend on it, in either phase.
+     *
+     * Keys are canonicalised through `provides`, because [dependentsOf] is looked up by
+     * real plugin name: a dependency declared against an alias has to register its
+     * dependent under the providing plugin, or the ADR-0008 cascade would silently skip
+     * it and leave a plugin running against a dependency that never initialised.
+     * `missingRequired` already accepts an alias as satisfying a requirement, so every
+     * consumer of `provides` has to agree.
+     *
+     * Resolution is first-wins in discovery order (providers arrive filename-sorted,
+     * ADR-0007), and a real plugin name beats an alias someone else claimed — the same
+     * precedence [LoadOrderGraph] and [DependencyGraph] use.
+     */
+    private val reverseHardDeps: Map<String, Set<String>> = run {
+        val names = providers.mapTo(LinkedHashSet()) { it.meta.name }
+        val byAlias = buildMap {
+            providers.forEach { p -> p.meta.provides.forEach { putIfAbsent(it, p.meta.name) } }
+        }
+
+        buildMap<String, MutableSet<String>> {
+            providers.forEach { provider ->
+                DependencyPhase.entries.forEach { phase ->
+                    provider.meta.dependencies(phase)
+                        .filterValues { it.required }
+                        .keys
+                        .forEach { target ->
+                            val resolved = if (target in names) target else byAlias[target] ?: target
+                            getOrPut(resolved) { mutableSetOf() } += provider.meta.name
+                        }
+                }
             }
         }
     }

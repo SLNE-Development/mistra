@@ -134,6 +134,16 @@ class DescriptorLoaderTest {
     }
 
     @Test
+    fun `rejects a plugin that provides its own name`(@TempDir dir: Path) {
+        // An alias equal to the plugin's own name is a plausible typo that used to
+        // reach Guava as a self-loop edge and abort the whole boot. ADR-0007: a bad
+        // plugin is dropped, the rest of the server loads normally.
+        val jar = jarWith(dir, "name: Alpha\nversion: 1.0.0\nmain: com.acme.X\nprovides: [Alpha]")
+        val ex = assertThrows<InvalidDescriptorException> { DescriptorLoader.load(jar, dir) }
+        assertTrue(ex.message!!.contains("itself"), ex.message)
+    }
+
+    @Test
     fun `rejects a missing required field`(@TempDir dir: Path) {
         val jar = jarWith(dir, "name: Alpha\nversion: 1.0.0")
         assertThrows<InvalidDescriptorException> { DescriptorLoader.load(jar, dir) }

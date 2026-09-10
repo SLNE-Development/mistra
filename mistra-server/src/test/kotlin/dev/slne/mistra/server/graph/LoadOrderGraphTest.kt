@@ -62,6 +62,60 @@ class LoadOrderGraphTest {
     }
 
     @Test
+    fun `an ordinary load-before edge is a hint and is dropped before a required edge`() {
+        // ADR-0007 tie-break rule 1: an edge contributed ONLY by a `load:` hint is
+        // preferred for removal over one implied by a hard-required dependency.
+        //
+        // `load: before` emits meta -> target; the required-implied edge runs the
+        // OTHER way (target -> meta). So a BEFORE edge is never implied by a hard
+        // dependency — it is always purely the hint, `required: true` or not.
+        //
+        //   Alpha -> Beta   from Alpha's `load: before` on Beta   (hint only)
+        //   Beta  -> Gamma  from Gamma's hard requirement on Beta (correctness)
+        //   Gamma -> Alpha  from Alpha's hard requirement on Gamma (correctness)
+        val alpha = TestMeta(
+            "Alpha",
+            mapOf(
+                "Beta" to TestDep(load = LoadOrder.BEFORE, required = true),
+                "Gamma" to TestDep(load = LoadOrder.OMIT, required = true),
+            ),
+        )
+        val beta = TestMeta("Beta")
+        val gamma = TestMeta("Gamma", mapOf("Beta" to TestDep(load = LoadOrder.OMIT, required = true)))
+
+        val graph = LoadOrderGraph(DependencyPhase.PLUGIN).apply { add(alpha); add(beta); add(gamma) }
+        val result = graph.order()
+
+        assertEquals(listOf("Alpha" to "Beta"), graph.removedEdges, "the hint edge is the victim")
+        assertTrue(result.indexOf("Beta") < result.indexOf("Gamma"), "Gamma's hard requirement survived")
+        assertTrue(result.indexOf("Gamma") < result.indexOf("Alpha"), "Alpha's hard requirement survived")
+    }
+
+    @Test
+    fun `a provides alias naming a real plugin does not invent an ordering edge`() {
+        // `provides` only means "anything requiring this alias runs after me", and that
+        // is already delivered by resolving dependency targets through the alias map.
+        // Beta claiming an alias that happens to be Alpha's real name must not order
+        // Beta before Alpha — nobody declared that. ADR-0007.
+        val alpha = TestMeta("Alpha")
+        val beta = TestMeta("Beta", provides = listOf("Alpha"))
+        val gamma = TestMeta("Gamma", mapOf("Beta" to TestDep(required = true)))
+
+        val result = order(gamma, beta, alpha)
+
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), result)
+    }
+
+    @Test
+    fun `a self-provides descriptor does not blow up the whole load order`() {
+        // Guarded at descriptor level (see DescriptorLoaderTest), but the graph must
+        // not be the thing that throws: ADR-0007 drops a bad plugin, it does not take
+        // the server down. Guava's directed graph forbids self-loops.
+        val alpha = TestMeta("Alpha", provides = listOf("Alpha"))
+        assertEquals(listOf("Alpha", "Beta"), order(alpha, TestMeta("Beta")))
+    }
+
+    @Test
     fun `a three-way required cycle is broken deterministically and still orders`() {
         // Three mutually required plugins: every edge is a hard edge, forming a
         // complete directed graph on A, B, C (six edges: A<->B, B<->C, A<->C).

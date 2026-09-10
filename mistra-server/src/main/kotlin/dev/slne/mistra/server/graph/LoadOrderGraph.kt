@@ -71,23 +71,32 @@ class LoadOrderGraph(private val phase: DependencyPhase) {
         }
 
         for (meta in pending) {
-            // `provides` alias -> real provider, so anything needing the alias runs after it.
-            meta.provides.forEach { alias -> if (alias in known) graph.putEdge(meta.name, alias) }
+            // ADR-0007's "anything requiring an alias runs after its real provider" is
+            // delivered entirely by resolve() below, which maps a declared alias target
+            // onto the providing plugin. An extra provider -> alias edge would only ever
+            // fire when an alias collides with some real plugin's name, and would then
+            // invent an ordering constraint nobody declared (and, for `provides:` naming
+            // the plugin's own name, hand Guava a self-loop and abort the entire boot).
 
             for ((target, info) in meta.dependencies(phase)) {
                 val resolved = resolve(target) ?: continue // unresolvable target: ADR-0007, ignore
                 if (resolved == meta.name) continue
 
-                val fromHintOnly = info.load != LoadOrder.OMIT && !info.required
-
                 when {
+                    // `load: before` emits meta -> resolved. The edge a hard requirement
+                    // implies runs the OTHER way (resolved -> meta), so a BEFORE edge is
+                    // never implied by one: it is purely the hint, whatever `required`
+                    // says, and ADR-0007's tie-break rule 1 must be able to discard it in
+                    // preference to a genuine correctness constraint.
                     info.load == LoadOrder.BEFORE -> {
                         graph.putEdge(meta.name, resolved)
-                        if (fromHintOnly) softEdges += meta.name to resolved
+                        softEdges += meta.name to resolved
                     }
+                    // `load: after` emits exactly the edge a hard requirement implies —
+                    // so it is only a hint when nothing requires it.
                     info.load == LoadOrder.AFTER -> {
                         graph.putEdge(resolved, meta.name)
-                        if (fromHintOnly) softEdges += resolved to meta.name
+                        if (!info.required) softEdges += resolved to meta.name
                     }
                     info.required -> graph.putEdge(resolved, meta.name)
                 }

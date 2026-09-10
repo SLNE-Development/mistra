@@ -82,5 +82,9 @@ data class PluginDescriptor(
         ) {
             throw InvalidDescriptorException("plugin '$name' declares a dependency on itself")
         }
+
+        if (name in provides) {
+            throw InvalidDescriptorException("plugin '$name' declares a 'provides' alias for itself")
+        }
     }
 }

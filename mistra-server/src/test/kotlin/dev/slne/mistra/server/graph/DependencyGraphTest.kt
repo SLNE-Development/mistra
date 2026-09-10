@@ -81,6 +81,32 @@ class DependencyGraphTest {
     }
 
     @Test
+    fun `visibility reaches THROUGH a provides alias, not just to it`() {
+        // Alpha -> Legacy(=Beta) -> Gamma. ADR-0004 promises graph reachability with
+        // `provides` folded in, so Gamma must land in Alpha's classloader group.
+        val alpha = TestMeta("Alpha", mapOf("Legacy" to TestDep()))
+        val beta = TestMeta("Beta", mapOf("Gamma" to TestDep()), provides = listOf("Legacy"))
+        val gamma = TestMeta("Gamma")
+        val g = graph(alpha, beta, gamma)
+
+        assertTrue(g.isTransitiveDependency(alpha, beta), "the alias itself resolves")
+        assertTrue(g.isTransitiveDependency(alpha, gamma), "and reachability continues past it")
+    }
+
+    @Test
+    fun `an alias claimed twice resolves first-wins in insertion order`() {
+        // Discovery is filename-sorted (ADR-0007), which is what makes first-wins
+        // deterministic: the FIRST claimant of `Legacy` owns it.
+        val alpha = TestMeta("Alpha", mapOf("Legacy" to TestDep()))
+        val beta = TestMeta("Beta", provides = listOf("Legacy"))
+        val gamma = TestMeta("Gamma", provides = listOf("Legacy"))
+        val g = graph(alpha, beta, gamma)
+
+        assertTrue(g.isTransitiveDependency(alpha, beta))
+        assertFalse(g.isTransitiveDependency(alpha, gamma), "the later claim on the alias is ignored")
+    }
+
+    @Test
     fun `a cycle does not hang reachability`() {
         val alpha = TestMeta("Alpha", mapOf("Beta" to TestDep()))
         val beta = TestMeta("Beta", mapOf("Alpha" to TestDep()))
