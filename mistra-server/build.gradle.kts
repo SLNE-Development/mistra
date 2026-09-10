@@ -21,6 +21,16 @@ dependencies {
     testRuntimeOnly(libs.junit.launcher)
 }
 
+val testPlugins: Configuration = configurations.create("testPlugins") { isCanBeConsumed = false }
+
+dependencies { testPlugins(project(path = ":test-plugins", configuration = "testPlugins")) }
+
+tasks.test {
+    val pluginDir = testPlugins
+    inputs.files(pluginDir)
+    doFirst { systemProperty("mistra.test.plugins", pluginDir.singleFile.absolutePath) }
+}
+
 application { mainClass = "dev.slne.mistra.server.MainKt" }
 
 tasks.shadowJar {

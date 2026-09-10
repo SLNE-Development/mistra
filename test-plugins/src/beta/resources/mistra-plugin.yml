@@ -1,0 +1,6 @@
+name: Beta
+version: 1.0.0
+main: fixture.beta.BetaMain
+dependencies:
+  plugin:
+    Alpha: { required: true, join-classpath: true }
