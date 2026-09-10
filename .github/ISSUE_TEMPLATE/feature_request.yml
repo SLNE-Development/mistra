@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest something mistra should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening this, it's worth skimming
+        [ADR-0013](../blob/main/docs/adr/0013-v1-api-surface.md) — it lists things that were
+        deliberately left out of v1 and explains why. If your idea is on that list, say what
+        changed your mind; that's a useful conversation to have.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: The situation you're stuck in, rather than the solution you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like mistra to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried instead?
+      description: Workarounds, or other approaches you considered.

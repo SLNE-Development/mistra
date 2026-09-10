@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="mistra">
+  <title>mistra</title>
+  <path d="M17.33,20 L42.67,20 L42.67,140 L17.33,140 Z" fill="currentColor"/>
+  <path d="M17.33,20 L42.67,20 L80,91.49 L54.67,91.49 Z" fill="currentColor"/>
+  <path d="M117.33,20 L142.67,20 L105.33,91.49 L80,91.49 Z" fill="currentColor"/>
+  <path d="M117.33,20 L142.67,20 L142.67,140 L117.33,140 Z" fill="currentColor"/>
+  <path d="M58.15,98.16 L101.85,98.16 L80,140 Z" fill="currentColor" opacity=".42"/>
+</svg>

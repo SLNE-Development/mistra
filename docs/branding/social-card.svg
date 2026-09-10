@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="mistra — a Kotlin plugin loader for Minestom servers">
+  <title>mistra — a Kotlin plugin loader for Minestom servers</title>
+  <rect width="1280" height="640" fill="#0d1117"/>
+  <svg x="524" y="126" width="232" height="232" viewBox="0 0 160 160">
+    <path d="M17.33,20 L42.67,20 L42.67,140 L17.33,140 Z" fill="#ffffff"/>
+    <path d="M17.33,20 L42.67,20 L80,91.49 L54.67,91.49 Z" fill="#ffffff"/>
+    <path d="M117.33,20 L142.67,20 L105.33,91.49 L80,91.49 Z" fill="#ffffff"/>
+    <path d="M117.33,20 L142.67,20 L142.67,140 L117.33,140 Z" fill="#ffffff"/>
+    <path d="M58.15,98.16 L101.85,98.16 L80,140 Z" fill="#ffffff" opacity=".42"/>
+  </svg>
+  <text x="640" y="432" text-anchor="middle" font-family="Archivo, Arial, Helvetica, sans-serif" font-weight="500" font-size="76" letter-spacing="12" fill="#ffffff">MISTRA</text>
+  <text x="640" y="492" text-anchor="middle" font-family="Archivo, Arial, Helvetica, sans-serif" font-weight="400" font-size="27" letter-spacing="1" fill="#8b949e">A Kotlin plugin loader for Minestom servers</text>
+</svg>

@@ -1,0 +1,55 @@
+name: Bug report
+description: Something isn't working the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please don't use this form for security
+        problems — see [SECURITY.md](../blob/main/SECURITY.md) instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: >
+        The smallest setup that triggers it. If a plugin is involved, a minimal plugin that
+        shows the problem is the most useful thing you can give us.
+      placeholder: |
+        1. Start mistra with ...
+        2. Drop this plugin in plugins/ ...
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: mistra-version
+    attributes:
+      label: mistra version
+      placeholder: "0.1.0-SNAPSHOT, or the commit hash"
+    validations:
+      required: true
+
+  - type: input
+    id: java-version
+    attributes:
+      label: Java version
+      description: Output of `java -version`
+      placeholder: "25.0.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: Stack traces and surrounding lines. This is automatically formatted as code.
+      render: shell
