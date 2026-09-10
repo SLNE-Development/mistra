@@ -98,7 +98,22 @@ class PluginDiscovery(
         // real one exists, so its static state cannot leak into the plugin.
         val libraryLoader = PluginLoaderRunner.run(meta, path, dataDirectory, parent)
 
-        val classLoader = MistraPluginClassLoader(meta, path, parent, libraryLoader)
+        val classLoader = try {
+            MistraPluginClassLoader(meta, path, parent, libraryLoader)
+        } catch (e: Exception) {
+            // If construction fails (e.g. an unreadable/truncated jar), the library loader
+            // it would otherwise have owned and closed alongside itself is orphaned — nothing
+            // else holds a reference to it, and discover()'s per-jar catch just logs and moves
+            // on, so an unclosed library loader would keep its artifact jars open for the
+            // life of the server. Close it defensively and let the original exception
+            // propagate to that per-jar catch.
+            try {
+                libraryLoader?.close()
+            } catch (closeFailure: Exception) {
+                logger.debug("Failed to close orphaned library loader for '{}'", meta.name, closeFailure)
+            }
+            throw e
+        }
         logger.info("Discovered {} v{}", meta.name, meta.version)
         return PluginProvider(meta, path, classLoader, dataDirectory)
     }
