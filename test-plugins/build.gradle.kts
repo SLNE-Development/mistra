@@ -1,8 +1,12 @@
-plugins { `java-library` }
+plugins {
+    `java-library`
+    alias(libs.plugins.kotlin.jvm)
+}
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+kotlin { jvmToolchain(25) }
 
-val fixtures = listOf("alpha", "beta", "gamma")
+val fixtures = listOf("alpha", "beta", "gamma", "delta")
 
 sourceSets {
     fixtures.forEach { name -> create(name) }
@@ -10,7 +14,14 @@ sourceSets {
 
 // Beta compiles against Alpha's classes but must NOT bundle them — that is the
 // whole point of the isolation test.
-dependencies { "betaCompileOnly"(sourceSets["alpha"].output) }
+// Delta is Kotlin and gets the API + coroutines on its compile classpath only —
+// it must not bundle them (ADR-0004): it picks up the Kotlin stdlib, and these,
+// from the app classloader at runtime.
+dependencies {
+    "betaCompileOnly"(sourceSets["alpha"].output)
+    "deltaCompileOnly"(projects.mistraApi)
+    "deltaCompileOnly"(libs.coroutines.core)
+}
 
 val fixtureJars = fixtures.map { name ->
     tasks.register<Jar>("${name}Jar") {
