@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
 }
 
+java { withSourcesJar() }
+
 dependencies {
     // ADR-0002: the API module exposes these types without bundling them.
     compileOnlyApi(libs.minestom)

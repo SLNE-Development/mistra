@@ -25,6 +25,7 @@ the server bootstrap skeleton), and current Minestom source.
 | [0012](0012-server-configuration.md) | `server.yml`, overridable by env/sysprops/CLI |
 | [0013](0013-v1-api-surface.md) | What `mistra-api` does and does not provide in v1 |
 | [0014](0014-toolchain-and-versions.md) | Toolchain and dependency versions |
+| [0015](0015-publishing-and-release.md) | Publishing and release pipeline |
 
 ## The shape, in one page
 
