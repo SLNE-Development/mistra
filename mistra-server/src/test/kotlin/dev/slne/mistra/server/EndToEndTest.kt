@@ -11,6 +11,8 @@ import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -26,9 +28,25 @@ import kotlin.test.assertTrue
  */
 class EndToEndTest {
 
+    /**
+     * Polls for [key] rather than sleeping a fixed amount: the assertion is "this
+     * eventually happens", and a fixed sleep either wastes time or goes flaky under a
+     * loaded CI box. Returns null if it never appears.
+     */
+    private fun awaitProperty(key: String, timeoutMs: Long = 10_000): String? {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (System.nanoTime() < deadline) {
+            System.getProperty(key)?.let { return it }
+            Thread.sleep(20)
+        }
+        return System.getProperty(key)
+    }
+
     @Test
     fun `boots, runs hooks in order, and shuts down`(@TempDir dir: Path) = runBlocking {
         System.clearProperty("mistra.test.hooks")
+        System.clearProperty("mistra.test.tick")
+        val bootThread = Thread.currentThread().name
         try {
             val plugins = dir.resolve("plugins").createDirectories()
             Fixtures.jar("delta").copyTo(plugins.resolve("delta.jar"))
@@ -50,6 +68,17 @@ class EndToEndTest {
                     MinecraftServer.getGlobalEventHandler().children.any { it.name == "mistra:Delta" },
                     "the plugin's event node must be attached",
                 )
+
+                // ADR-0009: MistraDispatchers.Tick is the default dispatcher of every
+                // plugin scope, so Delta's `launch { }` in onInit must actually reach
+                // TickDispatcher.dispatch and run on a Minestom tick thread. Only a live
+                // server can exercise that, which is why it is asserted here.
+                val tickThread = awaitProperty("mistra.test.tick")
+                assertNotNull(tickThread, "the plugin's launch { } never ran on the tick dispatcher")
+                assertNotEquals(
+                    bootThread, tickThread,
+                    "launch { } must have been dispatched onto a tick thread, not run inline on the booting thread",
+                )
             } finally {
                 server.shutdown()
             }
@@ -60,9 +89,10 @@ class EndToEndTest {
                 "the plugin's event node must be detached on teardown",
             )
         } finally {
-            // The JVM is shared with 78 other tests — leave no global state behind,
+            // The JVM is shared with every other test — leave no global state behind,
             // pass or fail.
             System.clearProperty("mistra.test.hooks")
+            System.clearProperty("mistra.test.tick")
         }
     }
 }
