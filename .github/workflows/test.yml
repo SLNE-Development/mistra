@@ -1,0 +1,40 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    name: Build and check
+    runs-on: self-hosted
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: "graalvm"
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      # `build` depends on `check`, which depends on `test` and on
+      # `checkKotlinAbi`. One task covers unit tests, the Gradle plugin's
+      # TestKit tests and the mistra-api ABI reference dump.
+      #
+      # If this step fails on the ABI check, the public API of mistra-api
+      # changed: run `./gradlew updateKotlinAbi` locally, review the diff in
+      # mistra-api/api/mistra-api.api, and commit it.
+      - name: Build and check
+        run: ./gradlew build --no-scan --stacktrace
