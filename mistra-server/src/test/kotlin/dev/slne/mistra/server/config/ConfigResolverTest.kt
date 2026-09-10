@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.assertEquals
 
@@ -89,5 +90,26 @@ class ConfigResolverTest {
 
         val ex = org.junit.jupiter.api.assertThrows<IllegalArgumentException> { resolve(file) }
         kotlin.test.assertTrue(ex.message!!.contains("banana"))
+    }
+
+    @Test
+    fun `rejects a non-numeric port override`(@TempDir dir: Path) {
+        val file = dir.resolve("server.yml")
+
+        val ex = org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            resolve(file, cli = arrayOf("--port", "abc"))
+        }
+        kotlin.test.assertTrue(ex.message!!.contains("abc"))
+    }
+
+    @Test
+    fun `does not rewrite an existing config file`(@TempDir dir: Path) {
+        val file = dir.resolve("server.yml")
+        val original = "# operator note: do not touch\nhost: 127.0.0.1\nport: 30000\n"
+        file.writeText(original)
+
+        resolve(file)
+
+        assertEquals(original, file.readText())
     }
 }
