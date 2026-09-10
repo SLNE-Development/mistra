@@ -1,0 +1,152 @@
+public final class dev/slne/mistra/api/coroutine/MistraDispatchers {
+	public static final field INSTANCE Ldev/slne/mistra/api/coroutine/MistraDispatchers;
+	public final fun getIO ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getTick ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getTickEnd ()Lkotlinx/coroutines/CoroutineDispatcher;
+}
+
+public final class dev/slne/mistra/api/coroutine/MistraDispatchersKt {
+	public static final fun getTicks (I)J
+}
+
+public abstract interface class dev/slne/mistra/api/event/EventRegistrar {
+	public abstract fun register (Lnet/minestom/server/event/EventNode;)V
+}
+
+public abstract interface class dev/slne/mistra/api/event/PluginEventRegistry {
+	public abstract fun getNode ()Lnet/minestom/server/event/EventNode;
+	public abstract fun listen (Ljava/lang/Class;Ljava/util/function/Consumer;)Lnet/minestom/server/event/EventListener;
+	public abstract fun listen (Lnet/minestom/server/event/EventListener;)Lnet/minestom/server/event/EventListener;
+	public abstract fun register (Ldev/slne/mistra/api/event/EventRegistrar;)V
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/BootstrapContext {
+	public abstract fun getDataDirectory ()Ljava/nio/file/Path;
+	public abstract fun getLogger ()Lnet/kyori/adventure/text/logger/slf4j/ComponentLogger;
+	public abstract fun getMeta ()Ldev/slne/mistra/api/plugin/PluginMeta;
+	public abstract fun getServerConfig ()Ldev/slne/mistra/api/plugin/ServerConfigView;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/DependencyInfo {
+	public abstract fun getJoinClasspath ()Z
+	public abstract fun getLoad ()Ldev/slne/mistra/api/plugin/LoadOrder;
+	public abstract fun getRequired ()Z
+}
+
+public final class dev/slne/mistra/api/plugin/DependencyPhase : java/lang/Enum {
+	public static final field BOOTSTRAP Ldev/slne/mistra/api/plugin/DependencyPhase;
+	public static final field PLUGIN Ldev/slne/mistra/api/plugin/DependencyPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/slne/mistra/api/plugin/DependencyPhase;
+	public static fun values ()[Ldev/slne/mistra/api/plugin/DependencyPhase;
+}
+
+public final class dev/slne/mistra/api/plugin/LoadOrder : java/lang/Enum {
+	public static final field AFTER Ldev/slne/mistra/api/plugin/LoadOrder;
+	public static final field BEFORE Ldev/slne/mistra/api/plugin/LoadOrder;
+	public static final field OMIT Ldev/slne/mistra/api/plugin/LoadOrder;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/slne/mistra/api/plugin/LoadOrder;
+	public static fun values ()[Ldev/slne/mistra/api/plugin/LoadOrder;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/MistraBootstrap {
+	public fun bootstrap (Ldev/slne/mistra/api/plugin/BootstrapContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun createPlugin (Ldev/slne/mistra/api/plugin/BootstrapContext;)Ldev/slne/mistra/api/plugin/MistraPlugin;
+}
+
+public final class dev/slne/mistra/api/plugin/MistraBootstrap$DefaultImpls {
+	public static fun bootstrap (Ldev/slne/mistra/api/plugin/MistraBootstrap;Ldev/slne/mistra/api/plugin/BootstrapContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun createPlugin (Ldev/slne/mistra/api/plugin/MistraBootstrap;Ldev/slne/mistra/api/plugin/BootstrapContext;)Ldev/slne/mistra/api/plugin/MistraPlugin;
+}
+
+public abstract class dev/slne/mistra/api/plugin/MistraPlugin : kotlinx/coroutines/CoroutineScope {
+	public fun <init> ()V
+	public final fun getCoroutineContext ()Lkotlin/coroutines/CoroutineContext;
+	public final fun getDataDirectory ()Ljava/nio/file/Path;
+	public final fun getEvents ()Ldev/slne/mistra/api/event/PluginEventRegistry;
+	public final fun getLogger ()Lnet/kyori/adventure/text/logger/slf4j/ComponentLogger;
+	public final fun getMeta ()Ldev/slne/mistra/api/plugin/PluginMeta;
+	public final fun initContext (Ldev/slne/mistra/api/plugin/PluginContext;)V
+	public fun onInit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onStart (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onStop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/PluginContext {
+	public abstract fun getCoroutineContext ()Lkotlin/coroutines/CoroutineContext;
+	public abstract fun getDataDirectory ()Ljava/nio/file/Path;
+	public abstract fun getEvents ()Ldev/slne/mistra/api/event/PluginEventRegistry;
+	public abstract fun getLogger ()Lnet/kyori/adventure/text/logger/slf4j/ComponentLogger;
+	public abstract fun getMeta ()Ldev/slne/mistra/api/plugin/PluginMeta;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/PluginMeta {
+	public abstract fun dependencies (Ldev/slne/mistra/api/plugin/DependencyPhase;)Ljava/util/Map;
+	public abstract fun getAuthors ()Ljava/util/List;
+	public abstract fun getBootstrapperClass ()Ljava/lang/String;
+	public abstract fun getContributors ()Ljava/util/List;
+	public abstract fun getDescription ()Ljava/lang/String;
+	public fun getDisplayName ()Ljava/lang/String;
+	public abstract fun getHasOpenClassloader ()Z
+	public abstract fun getLoaderClass ()Ljava/lang/String;
+	public abstract fun getLoggerPrefix ()Ljava/lang/String;
+	public abstract fun getMainClass ()Ljava/lang/String;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getProvides ()Ljava/util/List;
+	public abstract fun getVersion ()Ljava/lang/String;
+	public abstract fun getWebsite ()Ljava/lang/String;
+}
+
+public final class dev/slne/mistra/api/plugin/PluginMeta$DefaultImpls {
+	public static fun getDisplayName (Ldev/slne/mistra/api/plugin/PluginMeta;)Ljava/lang/String;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/ServerConfigView {
+	public abstract fun getAuthMode ()Ljava/lang/String;
+	public abstract fun getHost ()Ljava/lang/String;
+	public abstract fun getPluginsDirectory ()Ljava/nio/file/Path;
+	public abstract fun getPort ()I
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/loader/ClassPathLibrary {
+	public abstract fun register (Ldev/slne/mistra/api/plugin/loader/LibraryStore;)V
+}
+
+public final class dev/slne/mistra/api/plugin/loader/LibraryLoadingException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/loader/LibraryStore {
+	public abstract fun addLibrary (Ljava/nio/file/Path;)V
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/loader/MistraClasspathBuilder {
+	public abstract fun addLibrary (Ldev/slne/mistra/api/plugin/loader/ClassPathLibrary;)Ldev/slne/mistra/api/plugin/loader/MistraClasspathBuilder;
+	public abstract fun getDataDirectory ()Ljava/nio/file/Path;
+	public abstract fun getMeta ()Ldev/slne/mistra/api/plugin/PluginMeta;
+}
+
+public abstract interface class dev/slne/mistra/api/plugin/loader/MistraPluginLoader {
+	public abstract fun classloader (Ldev/slne/mistra/api/plugin/loader/MistraClasspathBuilder;)V
+}
+
+public final class dev/slne/mistra/api/plugin/loader/library/JarLibrary : dev/slne/mistra/api/plugin/loader/ClassPathLibrary {
+	public fun <init> (Ljava/nio/file/Path;)V
+	public fun register (Ldev/slne/mistra/api/plugin/loader/LibraryStore;)V
+}
+
+public final class dev/slne/mistra/api/plugin/loader/library/MavenLibraryResolver : dev/slne/mistra/api/plugin/loader/ClassPathLibrary {
+	public static final field Companion Ldev/slne/mistra/api/plugin/loader/library/MavenLibraryResolver$Companion;
+	public static final field MAVEN_CENTRAL Ljava/lang/String;
+	public fun <init> ()V
+	public final fun addDependency (Lorg/eclipse/aether/graph/Dependency;)Ldev/slne/mistra/api/plugin/loader/library/MavenLibraryResolver;
+	public final fun addRepository (Lorg/eclipse/aether/repository/RemoteRepository;)Ldev/slne/mistra/api/plugin/loader/library/MavenLibraryResolver;
+	public fun register (Ldev/slne/mistra/api/plugin/loader/LibraryStore;)V
+}
+
+public final class dev/slne/mistra/api/plugin/loader/library/MavenLibraryResolver$Companion {
+	public final fun getCACHE_DIR ()Ljava/nio/file/Path;
+}
+
